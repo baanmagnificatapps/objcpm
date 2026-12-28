@@ -1,6 +1,6 @@
 # objcpm
 
-**planning draft · proposed first release 0.1.0 · macos and ubuntu**
+historical design notes. see [the readme](README.md) for the commands and platform support in 0.5.0.
 
 objcpm manages objective-c libraries. a developer should be able to add a library on a mac, commit a manifest and lockfile, and build the same project on ubuntu. the app can use serverkit, but it doesn't have to.
 
@@ -11,7 +11,7 @@ objcpm manages objective-c libraries. a developer should be able to add a librar
 - support macos and ubuntu first. version ranges can wait.
 - prove the design with one small library before extracting databasekit or postgreskit.
 
-the rest of this document describes a proposed design. the commands do not exist yet. the repositories under `example` and the commit ids are illustrations.
+the rest of this document describes a proposed design. the repositories under `example` and the commit ids are illustrations.
 
 ## what the first demo should look like
 
