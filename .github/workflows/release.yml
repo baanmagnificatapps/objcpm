@@ -1,0 +1,31 @@
+name: Publish signed packages
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify signed packages against the tagged source
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(awk -F'"' '/^version = / {print $2; exit}' Cargo.toml)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $GITHUB_REF_NAME == "v$version" ]]
+          git fetch --no-tags --depth=1 origin "refs/heads/release-assets/$GITHUB_REF_NAME"
+          mkdir dist
+          cd dist
+          cp ../install.sh ../scripts/release.pub .
+          assets=("objcpm-$version-macos-universal.tar.gz" "objcpm_${version}_arm64.deb" "objcpm_${version}_amd64.deb")
+          for file in SHA256SUMS SHA256SUMS.sig "${assets[@]}"; do
+            git show "FETCH_HEAD:$file" > "$file"
+          done
+          openssl dgst -sha256 -verify release.pub -signature SHA256SUMS.sig SHA256SUMS
+          sha256sum install.sh release.pub "${assets[@]}" | cmp - SHA256SUMS
+      - name: Publish the verified release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "objcpm ${GITHUB_REF_NAME#v}" --notes-file RELEASE.md

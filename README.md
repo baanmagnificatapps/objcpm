@@ -6,29 +6,28 @@ each dependency comes from a public github repository. pick an exact tag or a br
 
 ## install
 
-from a checkout with rust 1.89 or newer, run
+on macos or ubuntu 24.04, run
 
 ```sh
-cargo install --path . --locked
-objcpm --version
+curl -fsSL https://github.com/baanmagnificatapps/objcpm/releases/latest/download/install.sh | bash
 ```
 
-you can also use a local 0.5.0 build without installing rust.
-
-on an apple silicon mac, unpack the archive and put the program on your path.
+to install a specific release starting with 0.5.1, run
 
 ```sh
-tar -xzf objcpm-0.5.0-macos-arm64.tar.gz
-mkdir -p "$HOME/.local/bin"
-install -m 755 objcpm-0.5.0-macos-arm64/objcpm "$HOME/.local/bin/"
-export PATH="$HOME/.local/bin:$PATH"
+curl -fsSL https://github.com/baanmagnificatapps/objcpm/releases/latest/download/install.sh | bash -s -- --version 0.5.1
 ```
 
-on ubuntu 24.04 arm64, install the debian package.
+you need curl and openssl. on macos the installer checks the developer id and installs the universal binary in `~/.local/bin`. it adds the directory to your shell profile if needed. on ubuntu the installer chooses arm64 or amd64 and uses apt. install the objective-c tools separately.
+
+the installer trusts the script served by github. it verifies a signed checksum list and the download before installing. to review it first, download [install.sh](install.sh) and read it before running `bash install.sh`. to verify downloads yourself, get [the public key](scripts/release.pub) from a trusted checkout and the checksum files from the same release as the packages.
 
 ```sh
-sudo apt install ./objcpm_0.5.0_arm64.deb
+openssl dgst -sha256 -verify scripts/release.pub -signature SHA256SUMS.sig SHA256SUMS
+openssl dgst -sha256 objcpm-0.5.1-macos-universal.tar.gz
 ```
+
+look for `Verified OK` and compare the printed digest with the matching line in `SHA256SUMS`. for ubuntu use your deb filename in the second command. to build from a checkout with rust 1.89 or newer, run `cargo install --path . --locked`.
 
 ## check your tools
 
@@ -90,7 +89,7 @@ objcpm add github.com/baanmagnificatapps/agentgraph --tag v0.5.0 \
   --binary "$HOME/objcpm/examples/agentgraph.json"
 ```
 
-the mac archive includes `agentgraph.json` next to the program. the ubuntu package installs it in `/usr/share/doc/objcpm/examples/`. objcpm copies the recipe into your manifest. the next developer only needs the manifest and lockfile.
+the [release archive](https://github.com/baanmagnificatapps/objcpm/releases/latest) for mac includes `agentgraph.json` next to the program. the ubuntu package installs it in `/usr/share/doc/objcpm/examples/`. objcpm copies the recipe into your manifest. the next developer only needs the manifest and lockfile.
 
 replace `Sources/main.m` in the hello app with
 
@@ -161,6 +160,14 @@ git diff -- objcpm.json objcpm.lock
 ```
 
 `--locked` refuses missing or stale locks. a normal install keeps unchanged pins. a cache hit uses the verified contents without contacting github. if a source tag must be fetched again and has moved, installation stops. binary archives are pinned by checksum. set `OBJCPM_CACHE` to change the cache directory from `~/.cache/objcpm`.
+
+## security
+
+review changes to both files before building. a locked install checks consistency with the lock you supply. a cache hit checks the content hash without verifying the remote commit again. an xcframework signature check verifies the signed contents. it accepts ad hoc signatures. review the publisher and recipe separately.
+
+if an interrupted install leaves `.objcpm-previous`, stop and review the files. move that directory outside the project, restore the manifest and lock from a trusted revision and run `objcpm install --locked`. objcpm never restores files from a checkout automatically.
+
+the limits are 1 mib per manifest or recipe, 8 mib per lock, 256 mib per git object store and 1 gib combined for git data, archives and installed package content. git commands have a two-minute timeout. git storage is sampled during fetch, so temporary usage may exceed the limit. see the [security log](security/security_log.md).
 
 ## make a source library
 
