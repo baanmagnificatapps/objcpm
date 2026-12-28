@@ -60,7 +60,7 @@ impl Repo {
             "--no-recurse-submodules",
             "--filter=blob:limit=16777217",
         ];
-        if matches!(selection, Selection::Tag { .. }) || pinned.is_some() {
+        if !matches!(selection, Selection::Branch { .. }) || pinned.is_some() {
             args.push("--depth=1");
         }
         // The promisor remote lets git retrieve individual declared files lazily.
@@ -73,7 +73,7 @@ impl Repo {
             .to_owned();
         ensure!(valid_hex(&head, 40), "expected a full git commit id");
         let resolved = match selection {
-            Selection::Tag { .. } => head,
+            Selection::Tag { .. } | Selection::Binary { .. } => head,
             Selection::Branch { branch, commit } => {
                 repo.run(&["merge-base", "--is-ancestor", commit, &head])
                     .with_context(|| format!("{commit} is not on {branch}"))?;

@@ -74,6 +74,7 @@ pub struct Resolver<'a> {
     pub stage: &'a Path,
     pub lock: Lock,
     pub ordered: Vec<Manifest>,
+    pub binaries: Vec<crate::binary::Recipe>,
     active: Vec<String>,
     seen: BTreeSet<(String, Selection)>,
     paths: BTreeMap<String, String>,
@@ -92,6 +93,7 @@ impl<'a> Resolver<'a> {
                 ..Lock::default()
             },
             ordered: vec![],
+            binaries: vec![],
             active: vec![],
             seen: BTreeSet::new(),
             paths: BTreeMap::new(),
@@ -133,6 +135,40 @@ impl<'a> Resolver<'a> {
             };
             previous_request == Some(req)
         });
+        if let Selection::Binary { tag, binary } = req {
+            ensure!(
+                !self.lock.packages.contains_key(id)
+                    && !self
+                        .lock
+                        .packages
+                        .values()
+                        .any(|p| p.name.eq_ignore_ascii_case(&binary.name)),
+                "conflicting binary dependency {id}"
+            );
+            let commit = if let Some(p) = previous {
+                ensure!(valid_hex(&p.commit, 40), "invalid binary commit");
+                p.commit.clone()
+            } else {
+                ensure!(!self.offline, "missing locked tag for {id}");
+                Repo::fetch(id, req, None)?.1
+            };
+            let hash = format!("{:x}", Sha256::digest(serde_json::to_vec(binary)?));
+            let pin = Pin {
+                name: binary.name.clone(),
+                commit,
+                source_sha256: hash,
+                dependencies: Dependencies::new(),
+            };
+            ensure!(
+                previous.is_none_or(|p| p == &pin),
+                "binary recipe differs from lock"
+            );
+            binary.install(id, tag, self.stage, self.offline)?;
+            self.lock.packages.insert(id.into(), pin);
+            self.paths.insert(id.into(), route);
+            self.binaries.push(binary.clone());
+            return Ok(());
+        }
         let (manifest, pin) = self
             .source(id, req, previous)
             .with_context(|| format!("resolving {route}"))?;

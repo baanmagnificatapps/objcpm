@@ -1,3 +1,5 @@
+mod archive;
+mod binary;
 mod cmake;
 mod git;
 mod init;
@@ -36,6 +38,9 @@ enum Cmd {
         branch: Option<String>,
         #[arg(long)]
         commit: Option<String>,
+        /// Import a release asset using a checked JSON recipe
+        #[arg(long, requires = "tag")]
+        binary: Option<std::path::PathBuf>,
     },
     /// Remove a direct dependency
     Remove { id: String },
@@ -120,9 +125,19 @@ fn main() -> Result<()> {
             tag,
             branch,
             commit,
+            binary,
         } => {
             let selection = match (tag, branch, commit) {
-                (Some(tag), None, None) => Selection::Tag { tag },
+                (Some(tag), None, None) => {
+                    if let Some(path) = binary {
+                        Selection::Binary {
+                            tag,
+                            binary: serde_json::from_slice(&fs::read(path)?)?,
+                        }
+                    } else {
+                        Selection::Tag { tag }
+                    }
+                }
                 (None, Some(branch), Some(commit)) => Selection::Branch { branch, commit },
                 _ => bail!("use --tag TAG or --branch BRANCH --commit FULL_ID"),
             };
@@ -172,7 +187,7 @@ fn main() -> Result<()> {
     if !edit && file.exists() {
         ensure!(r.lock == old, "unexpected lockfile change");
     }
-    cmake::generate(stage.path(), &r.ordered, &r.lock)?;
+    cmake::generate(stage.path(), &r.ordered, &r.binaries, &r.lock)?;
     tree(&root.dependencies, &r.lock, 0, &mut Default::default())?;
     project::publish(
         stage.path(),
@@ -183,6 +198,6 @@ fn main() -> Result<()> {
             None
         },
     )?;
-    println!("installed {} package(s)", r.ordered.len());
+    println!("installed {} package(s)", r.lock.packages.len());
     Ok(())
 }

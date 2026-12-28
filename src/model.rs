@@ -7,8 +7,17 @@ pub type Dependencies = BTreeMap<String, Selection>;
 #[derive(Debug, Clone, Ord, PartialOrd, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum Selection {
-    Tag { tag: String },
-    Branch { branch: String, commit: String },
+    Tag {
+        tag: String,
+    },
+    Binary {
+        tag: String,
+        binary: crate::binary::Recipe,
+    },
+    Branch {
+        branch: String,
+        commit: String,
+    },
 }
 
 pub fn valid_id(id: &str) -> bool {
@@ -38,13 +47,17 @@ pub fn valid_hex(s: &str, n: usize) -> bool {
 impl Selection {
     pub fn reference(&self) -> String {
         match self {
-            Self::Tag { tag } => format!("refs/tags/{tag}"),
+            Self::Tag { tag } | Self::Binary { tag, .. } => format!("refs/tags/{tag}"),
             Self::Branch { branch, .. } => format!("refs/heads/{branch}"),
         }
     }
     pub fn validate(&self) -> Result<()> {
         let name = match self {
             Self::Tag { tag } => tag,
+            Self::Binary { tag, binary } => {
+                binary.validate()?;
+                tag
+            }
             Self::Branch { branch, commit } => {
                 ensure!(
                     valid_hex(commit, 40),

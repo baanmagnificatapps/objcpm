@@ -1,0 +1,22 @@
+{
+  "name": "AgentGraph",
+  "assets": {
+    "apple": {
+      "file": "AgentGraph-0.5.0-macOS.xcframework.zip",
+      "sha256": "4f0f9d737b07c41860ee6b32a6af8e8939c75da1f96a5be56da0f72ae8dc3b00",
+      "path": "XCFrameworks/AgentGraph.xcframework"
+    },
+    "linux-aarch64": {
+      "file": "AgentGraph-0.5.0-linux-aarch64.tar.gz",
+      "sha256": "450b36425929685dd92ac8f753572a3d3ac5c02f55ea193b22a0d02f3b0a6473",
+      "path": "AgentGraph-0.5.0-linux-aarch64",
+      "prefix_header": "AgentGraph/AGPlatformCompat.h"
+    },
+    "linux-x86_64": {
+      "file": "AgentGraph-0.5.0-linux-x86_64.tar.gz",
+      "sha256": "fcdb6b31f830141c0d6db999d0a2511cb2abdea48c1de67f623bf6a215362b4c",
+      "path": "AgentGraph-0.5.0-linux-x86_64",
+      "prefix_header": "AgentGraph/AGPlatformCompat.h"
+    }
+  }
+}

@@ -2,8 +2,49 @@ use crate::{model::*, resolve::Lock};
 use anyhow::Result;
 use std::{fmt::Write, fs, path::Path};
 
-pub fn generate(dir: &Path, packages: &[Manifest], lock: &Lock) -> Result<()> {
+pub fn generate(
+    dir: &Path,
+    packages: &[Manifest],
+    binaries: &[crate::binary::Recipe],
+    lock: &Lock,
+) -> Result<()> {
     let mut out = include_str!("runtime.cmake").to_owned();
+    for b in binaries {
+        let n = &b.name;
+        let a = b.asset()?;
+        let path = format!("binary/{n}/{}", a.path);
+        writeln!(
+            out,
+            r#"set(sdk "${{CMAKE_CURRENT_LIST_DIR}}/{path}")
+add_library(objcpm_{n} INTERFACE)
+add_library(ObjCPM::{n} ALIAS objcpm_{n})
+target_link_libraries(objcpm_{n} INTERFACE objcpm_runtime)"#
+        )?;
+        if cfg!(target_os = "macos") {
+            let slice = crate::binary::mac_slice(&dir.join(&path))?;
+            writeln!(
+                out,
+                r#"set(fw "${{sdk}}/{}")
+target_compile_options(objcpm_{n} INTERFACE "-F${{fw}}")
+target_link_options(objcpm_{n} INTERFACE "-F${{fw}}" "LINKER:-rpath,${{fw}}")
+target_link_libraries(objcpm_{n} INTERFACE "-framework {n}")"#,
+                slice.display()
+            )?;
+        } else {
+            writeln!(
+                out,
+                r#"target_include_directories(objcpm_{n} INTERFACE "${{sdk}}/include")
+target_link_libraries(objcpm_{n} INTERFACE "${{sdk}}/lib/lib{}.so")"#,
+                n.to_lowercase()
+            )?;
+            if let Some(h) = &a.prefix_header {
+                writeln!(
+                    out,
+                    r#"target_compile_options(objcpm_{n} INTERFACE "$<$<COMPILE_LANGUAGE:OBJC>:-include;${{sdk}}/include/{h}>")"#
+                )?;
+            }
+        }
+    }
     for m in packages {
         let n = &m.name;
         writeln!(
