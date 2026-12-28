@@ -9,13 +9,13 @@ each dependency comes from a public github repository. pick an exact tag or a br
 on macos or ubuntu 24.04, run
 
 ```sh
-curl -fsSL https://github.com/baanmagnificatapps/objcpm/releases/latest/download/install.sh | bash
+curl -fsSL https://objcpm.baanmagnificatapps.com/install.sh | bash
 ```
 
 to install a specific release starting with 0.5.1, run
 
 ```sh
-curl -fsSL https://github.com/baanmagnificatapps/objcpm/releases/latest/download/install.sh | bash -s -- --version 0.5.1
+curl -fsSL https://objcpm.baanmagnificatapps.com/install.sh | bash -s -- --version 0.5.1
 ```
 
 you need curl and openssl. on macos the installer checks the developer id and installs the universal binary in `~/.local/bin`. it adds the directory to your shell profile if needed. on ubuntu the installer chooses arm64 or amd64 and uses apt. install the objective-c tools separately.
