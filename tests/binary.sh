@@ -3,6 +3,7 @@
 set -euo pipefail
 bin=${1:?absolute path to objcpm}
 recipe="$(cd "$(dirname "$0")/.." && pwd)/examples/agentgraph.json"
+tests=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export OBJCPM_CACHE="$tmp/cache"
@@ -22,6 +23,7 @@ OBJC
 CC=clang OBJC=clang cmake -S . -B build
 cmake --build build
 ./build/sample
+if [[ ${TEST_XCODE:-0} == 1 ]]; then bash "$tests/mac-consumer.sh"; fi
 echo changed >> "$(find cache/assets -type f | head -1)"
 if "$bin" install --locked --offline; then exit 1; fi
 ./build/sample

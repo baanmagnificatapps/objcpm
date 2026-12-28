@@ -1,3 +1,4 @@
+mod apple;
 mod archive;
 mod binary;
 mod cmake;
@@ -188,6 +189,9 @@ fn main() -> Result<()> {
         ensure!(r.lock == old, "unexpected lockfile change");
     }
     cmake::generate(stage.path(), &r.ordered, &r.binaries, &r.lock)?;
+    if cfg!(target_os = "macos") {
+        apple::generate(stage.path(), &r)?;
+    }
     tree(&root.dependencies, &r.lock, 0, &mut Default::default())?;
     project::publish(
         stage.path(),

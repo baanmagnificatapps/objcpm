@@ -2,6 +2,7 @@
 # Real git histories behind a local test transport. No network or git credentials.
 set -euo pipefail
 bin=${1:?path to objcpm}
+tests=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 export OBJCPM_CACHE="$tmp/cache" FIXTURES="$tmp" REAL_GIT="$(command -v git)"
@@ -60,6 +61,7 @@ echo 'int main(void){ @autoreleasepool {return [GreetingKitHello() isEqual:@"hel
 CC=clang OBJC=clang cmake -S . -B build
 cmake --build build
 ./build/hello
+if [[ ${TEST_XCODE:-0} == 1 ]]; then bash "$tests/mac-consumer.sh"; fi
 "$bin" remove "$a"
 "$bin" tree | grep "$sha"
 for f in "$OBJCPM_CACHE"/*/Sources/GreetingKit.m; do echo changed >> "$f"; done
