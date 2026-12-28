@@ -14,8 +14,10 @@ use std::{
 #[serde(deny_unknown_fields)]
 pub struct Recipe {
     pub name: String,
+    #[serde(deserialize_with = "crate::input::unique")]
     pub assets: BTreeMap<String, Asset>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(deserialize_with = "crate::input::unique")]
     pub platforms: Platforms,
 }
 #[derive(Debug, Clone, Ord, PartialOrd, Eq, PartialEq, Serialize, Deserialize)]
@@ -75,13 +77,20 @@ impl Recipe {
             .with_context(|| format!("no {key} asset for {}", self.name))
     }
 
-    pub fn install(&self, id: &str, tag: &str, stage: &Path, offline: bool) -> Result<()> {
+    pub fn install(
+        &self,
+        id: &str,
+        tag: &str,
+        stage: &Path,
+        offline: bool,
+        budget: &mut crate::resolve::Budget,
+    ) -> Result<()> {
         let asset = self.asset()?;
         let url = format!("https://{id}/releases/download/{tag}/{}", asset.file);
-        let file = verified_download(&url, &asset.sha256, offline)?;
+        let file = verified_download(&url, &asset.sha256, offline, budget)?;
         let dir = stage.join("binary").join(&self.name);
         fs::create_dir_all(&dir)?;
-        archive::extract(file, &dir, cfg!(target_os = "macos"))?;
+        archive::extract(file, &dir, cfg!(target_os = "macos"), budget)?;
         let sdk = dir.join(&asset.path);
         if cfg!(target_os = "macos") {
             ensure!(
@@ -113,7 +122,12 @@ impl Recipe {
     }
 }
 
-fn verified_download(url: &str, sha: &str, offline: bool) -> Result<File> {
+fn verified_download(
+    url: &str,
+    sha: &str,
+    offline: bool,
+    budget: &mut crate::resolve::Budget,
+) -> Result<File> {
     let dir = cache()?.join("assets");
     fs::create_dir_all(&dir)?;
     let path = dir.join(sha);
@@ -148,6 +162,9 @@ fn verified_download(url: &str, sha: &str, offline: bool) -> Result<File> {
         ensure!(status.success(), "download failed: {url}");
         tmp.reopen()?
     };
+    let size = file.metadata()?.len();
+    ensure!(size <= 268435456, "archive exceeds 256 MiB");
+    budget.charge(size)?;
     let mut hash = Sha256::new();
     io::copy(&mut file, &mut hash)?;
     ensure!(

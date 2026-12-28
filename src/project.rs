@@ -69,6 +69,16 @@ pub fn publish(stage: &Path, root: Option<&Manifest>, lock: Option<&Lock>) -> Re
         )?;
         files.push("objcpm.lock");
     }
+    for (name, limit) in [
+        ("objcpm.json", crate::input::MANIFEST),
+        ("objcpm.lock", crate::input::LOCK),
+    ] {
+        let path = temp.path().join(name);
+        ensure!(
+            !path.exists() || path.metadata()?.len() <= limit,
+            "{name} exceeds {limit} bytes"
+        );
+    }
     fs::rename(stage, temp.path().join(".objcpm"))?;
     let backup = Path::new(BACKUP);
     fs::create_dir(backup)?;

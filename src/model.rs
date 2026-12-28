@@ -1,6 +1,6 @@
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{collections::BTreeMap, path::Path};
 
 pub type Platforms = BTreeMap<String, String>;
 
@@ -124,6 +124,7 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(deserialize_with = "crate::input::unique")]
     pub platforms: Platforms,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub license: Option<String>,
@@ -134,15 +135,13 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub libraries: Vec<String>,
     #[serde(default)]
+    #[serde(deserialize_with = "crate::input::unique")]
     pub dependencies: Dependencies,
 }
 
 impl Manifest {
     pub fn read(root: &Path) -> Result<Self> {
-        let m: Self = serde_json::from_slice(
-            &fs::read(root.join("objcpm.json"))
-                .context("missing objcpm.json, run objcpm init first")?,
-        )?;
+        let m: Self = crate::input::read(&root.join("objcpm.json"), crate::input::MANIFEST)?;
         m.validate()?;
         Ok(m)
     }

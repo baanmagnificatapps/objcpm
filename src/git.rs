@@ -1,7 +1,40 @@
 // Only read git objects. Never check out files, run project scripts or use a user's credentials.
 use crate::model::{Selection, valid_hex, valid_id};
 use anyhow::{Context, Result, ensure};
-use std::process::Command;
+use nix::{
+    sys::signal::{Signal, killpg},
+    unistd::Pid,
+};
+use std::{
+    fs,
+    io::{Read, Seek},
+    os::unix::process::CommandExt,
+    process::Command,
+    time::{Duration, Instant},
+};
+
+const GIT_LIMIT: u64 = 256 * 1024 * 1024;
+
+fn disk_usage(path: &std::path::Path) -> Result<u64> {
+    let mut total = 0;
+    for entry in fs::read_dir(path)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            total += disk_usage(&entry.path())?;
+        } else {
+            match entry.metadata() {
+                Ok(metadata) => total += metadata.len(),
+                // Git renames temporary packs while we monitor the fetch.
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(e.into()),
+            }
+        }
+        if total > GIT_LIMIT {
+            break;
+        }
+    }
+    Ok(total)
+}
 
 pub struct Repo(tempfile::TempDir);
 
@@ -13,36 +46,79 @@ impl Repo {
                 cmd.env_remove(k);
             }
         }
-        let output = cmd
+        let mut out = tempfile::tempfile()?;
+        let mut err = tempfile::tempfile()?;
+        let mut child = cmd
             .current_dir(self.0.path())
             .env("HOME", self.0.path())
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_CONFIG_GLOBAL", "/dev/null")
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GIT_ALLOW_PROTOCOL", "https")
+            .env("GIT_NO_LAZY_FETCH", "1")
             .args([
                 "-c",
                 "core.hooksPath=/dev/null",
                 "-c",
                 "http.followRedirects=false",
                 "-c",
+                "fetch.unpackLimit=1",
+                "-c",
+                "gc.auto=0",
+                "-c",
                 "http.lowSpeedLimit=100",
                 "-c",
                 "http.lowSpeedTime=30",
             ])
             .args(args)
-            .output()
+            .stdin(std::process::Stdio::null())
+            .stdout(out.try_clone()?)
+            .stderr(err.try_clone()?)
+            .process_group(0)
+            .spawn()
             .context("could not start git")?;
+        let mut delay = 1;
+        let deadline = Instant::now() + Duration::from_secs(120);
+        let status = loop {
+            let status = child.try_wait()?;
+            let within_budget = out.metadata()?.len() <= 16 * 1024 * 1024
+                && err.metadata()?.len() <= 1024 * 1024
+                && (args[0] != "fetch" || disk_usage(self.0.path()).is_ok_and(|n| n <= GIT_LIMIT));
+            if Instant::now() >= deadline || !within_budget {
+                if status.is_none() {
+                    let _ = killpg(Pid::from_raw(child.id() as i32), Signal::SIGKILL);
+                    child.wait()?;
+                }
+                anyhow::bail!("git {} exceeded the time or storage limit", args[0]);
+            }
+            if let Some(s) = status {
+                break s;
+            }
+            std::thread::sleep(Duration::from_millis(delay));
+            delay = (delay * 2).min(50);
+        };
+        err.rewind()?;
+        let mut message = vec![];
+        err.take(8192).read_to_end(&mut message)?;
         ensure!(
-            output.status.success(),
+            status.success(),
             "git {}: {}",
             args[0],
-            String::from_utf8_lossy(&output.stderr).trim()
+            String::from_utf8_lossy(&message).trim()
         );
-        Ok(output.stdout)
+        out.rewind()?;
+        let mut data = vec![];
+        out.take(16 * 1024 * 1024 + 1).read_to_end(&mut data)?;
+        ensure!(data.len() <= 16 * 1024 * 1024, "git output too large");
+        Ok(data)
     }
 
-    pub fn fetch(id: &str, selection: &Selection, pinned: Option<&str>) -> Result<(Self, String)> {
+    pub fn fetch(
+        id: &str,
+        selection: &Selection,
+        pinned: Option<&str>,
+        budget: &mut crate::resolve::Budget,
+    ) -> Result<(Self, String)> {
         ensure!(valid_id(id), "invalid github repository");
         selection.validate()?;
         let repo = Self(tempfile::tempdir()?);
@@ -63,11 +139,15 @@ impl Repo {
         if !matches!(selection, Selection::Branch { .. }) || pinned.is_some() {
             args.push("--depth=1");
         }
-        // The promisor remote lets git retrieve individual declared files lazily.
+        // Keep objects packed so the fetch budget can be checked while Git runs.
         repo.run(&["remote", "add", "origin", &url])?;
         args.extend(["origin", target]);
         repo.run(&args)
             .with_context(|| format!("cannot fetch {target} from public repository {id}"))?;
+        // Disable promisor fetches even on older Git versions. Missing blobs must fail locally.
+        let used = disk_usage(repo.0.path())?;
+        budget.charge(used)?;
+        repo.run(&["remote", "remove", "origin"])?;
         let head = String::from_utf8(repo.run(&["rev-parse", "FETCH_HEAD^{commit}"])?)?
             .trim()
             .to_owned();

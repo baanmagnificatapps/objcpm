@@ -15,7 +15,7 @@ fn write_file(dest: &Path, src: impl Read, executable: bool, left: &mut u64) -> 
     fs::create_dir_all(dest.parent().unwrap())?;
     let mut file = File::create_new(dest)?;
     let bytes = io::copy(&mut src.take(*left + 1), &mut file)?;
-    ensure!(bytes <= *left, "expanded archive exceeds 512 MiB");
+    ensure!(bytes <= *left, "expanded archive exceeds the size limit");
     *left -= bytes;
     if executable {
         file.set_permissions(fs::Permissions::from_mode(0o755))?;
@@ -23,8 +23,14 @@ fn write_file(dest: &Path, src: impl Read, executable: bool, left: &mut u64) -> 
     Ok(())
 }
 
-pub fn extract(file: File, dir: &Path, apple: bool) -> Result<()> {
-    let mut left = 512 * 1024 * 1024;
+pub fn extract(
+    file: File,
+    dir: &Path,
+    apple: bool,
+    budget: &mut crate::resolve::Budget,
+) -> Result<()> {
+    let limit = budget.0.min(512 * 1024 * 1024);
+    let mut left = limit;
     if apple {
         let mut zip = zip::ZipArchive::new(file)?;
         ensure!(zip.len() <= 20000, "too many entries");
@@ -69,7 +75,7 @@ pub fn extract(file: File, dir: &Path, apple: bool) -> Result<()> {
             write_file(&dir.join(path), entry, false, &mut left)?;
         }
     }
-    Ok(())
+    budget.charge(limit - left)
 }
 
 #[test]

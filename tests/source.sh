@@ -73,6 +73,12 @@ fail "$bin" add "$a" --branch main --commit 000000000000000000000000000000000000
 "$bin" add "$a" --branch main --commit "$sha"
 "$bin" add "$b" --tag v1
 cp objcpm.lock before
+sed "s/$sha/invalid/g" before >objcpm.lock
+fail "$bin" tree
+cp before objcpm.lock
+sed 's/"packages": {/"packages": {}, "packages": {/' before >objcpm.lock
+fail "$bin" tree
+cp before objcpm.lock
 mkdir .objcpm-previous
 touch .objcpm-previous/pending
 cp objcpm.lock .objcpm-previous/
