@@ -2,7 +2,7 @@ use crate::{model::Manifest, resolve::Lock};
 use anyhow::{Result, ensure};
 use std::{fs, path::Path};
 
-// A journal makes a partially replaced project recoverable even if the process is killed.
+// Only the process that creates a backup may roll back from it.
 const BACKUP: &str = ".objcpm-previous";
 const OUTPUTS: [&str; 3] = ["objcpm.json", "objcpm.lock", ".objcpm"];
 
@@ -24,19 +24,18 @@ fn check_output(dir: &Path, name: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn recover() -> Result<()> {
-    let backup = Path::new(BACKUP);
+pub fn preflight() -> Result<()> {
     ensure!(
-        !backup.is_symlink(),
-        "refusing a symlink as a project backup"
+        !Path::new(BACKUP).try_exists()? && !Path::new(BACKUP).is_symlink(),
+        "unexpected .objcpm-previous. review the files and move the directory aside before continuing"
     );
     for name in OUTPUTS {
         check_output(Path::new("."), name)?;
-        check_output(backup, name)?;
     }
-    if !backup.join("pending").is_file() {
-        return Ok(());
-    }
+    Ok(())
+}
+
+fn rollback(backup: &Path) -> Result<()> {
     for name in OUTPUTS {
         if backup.join(name).exists() || backup.join(format!("{name}.absent")).exists() {
             if Path::new(name).exists() {
@@ -73,7 +72,6 @@ pub fn publish(stage: &Path, root: Option<&Manifest>, lock: Option<&Lock>) -> Re
     fs::rename(stage, temp.path().join(".objcpm"))?;
     let backup = Path::new(BACKUP);
     fs::create_dir(backup)?;
-    fs::write(backup.join("pending"), "")?;
     let result = (|| -> Result<()> {
         for name in files {
             if Path::new(name).exists() {
@@ -87,7 +85,7 @@ pub fn publish(stage: &Path, root: Option<&Manifest>, lock: Option<&Lock>) -> Re
         Ok(())
     })();
     if result.is_err() {
-        recover()?;
+        rollback(backup)?;
     }
     result
 }

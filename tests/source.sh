@@ -75,11 +75,15 @@ fail "$bin" add "$a" --branch main --commit 000000000000000000000000000000000000
 cp objcpm.lock before
 mkdir .objcpm-previous
 touch .objcpm-previous/pending
-mv objcpm.lock .objcpm-previous/
-echo interrupted > objcpm.lock
-"$bin" install --locked --offline
+cp objcpm.lock .objcpm-previous/
+sed s/Hello/Alternate/ objcpm.json >.objcpm-previous/objcpm.json
+touch .objcpm-previous/.objcpm.absent
+fail "$bin" install --locked --offline
+fail "$bin" check
+grep -q Hello objcpm.json
 cmp before objcpm.lock
-test ! -d .objcpm-previous
+test -d .objcpm
+mv .objcpm-previous "$tmp/review"
 fail "$bin" add "$a" --tag v2
 cmp before objcpm.lock
 "$bin" tree

@@ -89,7 +89,7 @@ fn main() -> Result<()> {
     guard
         .try_lock()
         .context("another objcpm command is running")?;
-    project::recover()?;
+    project::preflight()?;
     if let Cmd::Init {
         app,
         library,
