@@ -34,6 +34,7 @@ target_link_libraries(objcpm_{n} INTERFACE "-framework {n}")"#,
             writeln!(
                 out,
                 r#"target_include_directories(objcpm_{n} INTERFACE "${{sdk}}/include")
+target_link_options(objcpm_{n} INTERFACE "LINKER:-rpath,${{sdk}}/lib")
 target_link_libraries(objcpm_{n} INTERFACE "${{sdk}}/lib/lib{}.so")"#,
                 n.to_lowercase()
             )?;
