@@ -59,7 +59,7 @@ target_link_libraries(objcpm_{n} INTERFACE "${{sdk}}/lib/lib{}.so")"#,
         }
         writeln!(
             out,
-            ")\ntarget_include_directories(objcpm_{n} PUBLIC \"${{pkg}}/include\")"
+            ")\ntarget_include_directories(objcpm_{n} PUBLIC \"${{pkg}}/include\" PRIVATE \"${{pkg}}/include/{n}\")"
         )?;
         write!(
             out,

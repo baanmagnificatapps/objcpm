@@ -2,6 +2,31 @@ use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, path::Path};
 
+pub type Platforms = BTreeMap<String, String>;
+
+pub fn version_pair(version: &str) -> Result<(u16, u16)> {
+    let (major, minor) = version
+        .split_once('.')
+        .context("expected a minimum version like 15.4")?;
+    let pair = (major.parse()?, minor.parse()?);
+    ensure!(
+        format!("{}.{}", pair.0, pair.1) == version,
+        "invalid platform version"
+    );
+    Ok(pair)
+}
+
+pub fn check_platforms(platforms: &Platforms) -> Result<()> {
+    for (os, min) in platforms {
+        ensure!(
+            matches!(os.as_str(), "ios" | "macos"),
+            "unknown apple platform: {os}"
+        );
+        version_pair(min)?;
+    }
+    Ok(())
+}
+
 pub type Dependencies = BTreeMap<String, Selection>;
 
 #[derive(Debug, Clone, Ord, PartialOrd, Eq, PartialEq, Serialize, Deserialize)]
@@ -97,6 +122,8 @@ pub struct Manifest {
     pub kind: Kind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub platforms: Platforms,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub license: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -132,6 +159,7 @@ impl Manifest {
             self.name != "Dependencies",
             "Dependencies is a reserved product name"
         );
+        check_platforms(&self.platforms)?;
         for (id, selection) in &self.dependencies {
             ensure!(
                 valid_id(id),

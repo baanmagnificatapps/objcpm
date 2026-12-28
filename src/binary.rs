@@ -15,6 +15,8 @@ use std::{
 pub struct Recipe {
     pub name: String,
     pub assets: BTreeMap<String, Asset>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub platforms: Platforms,
 }
 #[derive(Debug, Clone, Ord, PartialOrd, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -41,6 +43,7 @@ impl Recipe {
             valid_name(&self.name) && self.name != "Dependencies",
             "invalid binary name"
         );
+        check_platforms(&self.platforms)?;
         for (key, a) in &self.assets {
             ensure!(
                 matches!(key.as_str(), "apple" | "linux-aarch64" | "linux-x86_64"),

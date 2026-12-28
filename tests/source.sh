@@ -5,15 +5,8 @@ bin=${1:?path to objcpm}
 tests=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-export OBJCPM_CACHE="$tmp/cache" FIXTURES="$tmp" REAL_GIT="$(command -v git)"
-export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.org GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.org
-mkdir "$tmp/bin" "$tmp/a" "$tmp/b" "$tmp/test app"
-cat >"$tmp/bin/git" <<'GIT'
-#!/usr/bin/env bash
-export GIT_ALLOW_PROTOCOL=file
-exec "$REAL_GIT" -c "url.file://$FIXTURES/.insteadOf=https://github.com/example/" "$@"
-GIT
-chmod +x "$tmp/bin/git"
+. "$tests/git-fixture.sh"
+mkdir "$tmp/a" "$tmp/b" "$tmp/test app"
 repo() {
   git init -q -b main
   "$bin" init --library "$1"
@@ -32,7 +25,6 @@ echo '// update' >> Sources/GreetingKit.m
 commit
 git tag v2
 git clone -q --bare . "$tmp/a.git"
-export PATH="$tmp/bin:$PATH"
 a=github.com/example/a
 b=github.com/example/b
 cd "$tmp/b"
@@ -62,6 +54,7 @@ CC=clang OBJC=clang cmake -S . -B build
 cmake --build build
 ./build/hello
 if [[ ${TEST_XCODE:-0} == 1 ]]; then bash "$tests/mac-consumer.sh"; fi
+if [[ -n ${SERVERKIT_SDK:-} ]]; then bash "$tests/serverkit.sh"; fi
 "$bin" remove "$a"
 "$bin" tree | grep "$sha"
 for f in "$OBJCPM_CACHE"/*/Sources/GreetingKit.m; do echo changed >> "$f"; done

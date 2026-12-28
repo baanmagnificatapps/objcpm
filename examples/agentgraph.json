@@ -1,5 +1,6 @@
 {
   "name": "AgentGraph",
+  "platforms": { "macos": "15.0", "ios": "15.0" },
   "assets": {
     "apple": {
       "file": "AgentGraph-0.5.0-macOS.xcframework.zip",
