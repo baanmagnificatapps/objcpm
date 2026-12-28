@@ -39,10 +39,7 @@ fn simple(path: &str) -> bool {
 
 impl Recipe {
     pub fn validate(&self) -> Result<()> {
-        ensure!(
-            valid_name(&self.name) && self.name != "Dependencies",
-            "invalid binary name"
-        );
+        ensure!(valid_name(&self.name), "invalid binary name");
         check_platforms(&self.platforms)?;
         for (key, a) in &self.assets {
             ensure!(

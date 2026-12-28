@@ -29,6 +29,9 @@ enum Cmd {
         app: Option<String>,
         #[arg(long)]
         library: Option<String>,
+        /// Write only objcpm.json for an existing app
+        #[arg(long, requires = "app")]
+        existing: bool,
     },
     /// Pin an exact tag or a branch with a full commit
     Add {
@@ -87,10 +90,15 @@ fn main() -> Result<()> {
         .try_lock()
         .context("another objcpm command is running")?;
     project::recover()?;
-    if let Cmd::Init { app, library } = cmd {
+    if let Cmd::Init {
+        app,
+        library,
+        existing,
+    } = cmd
+    {
         return match (app, library) {
-            (Some(n), None) => init::init(dir, &n, Kind::App),
-            (None, Some(n)) => init::init(dir, &n, Kind::Library),
+            (Some(n), None) => init::init(dir, &n, Kind::App, existing),
+            (None, Some(n)) => init::init(dir, &n, Kind::Library, false),
             _ => bail!("choose --app NAME or --library NAME"),
         };
     }
@@ -119,6 +127,7 @@ fn main() -> Result<()> {
         Lock::default()
     };
     let mut edit = false;
+    let mut refresh = false;
     let mut offline = false;
     match cmd {
         Cmd::Add {
@@ -158,7 +167,11 @@ fn main() -> Result<()> {
             offline: no_network,
         } => {
             offline = no_network;
-            ensure!(!locked || file.exists(), "missing objcpm.lock");
+            refresh = !file.exists() || resolve::digest(&root)? != old.manifest_sha256;
+            ensure!(
+                !locked || !refresh,
+                "missing or stale objcpm.lock. run objcpm install to regenerate it"
+            );
         }
         Cmd::Tree => {
             ensure!(
@@ -169,23 +182,11 @@ fn main() -> Result<()> {
         }
         _ => unreachable!(),
     }
-    if !edit && file.exists() {
-        ensure!(
-            resolve::digest(&root)? == old.manifest_sha256 && old.roots == root.dependencies,
-            "stale lockfile. use add or remove to update pins"
-        );
-    }
-    if Path::new(".objcpm").exists() {
-        ensure!(
-            !Path::new(".objcpm").is_symlink() && Path::new(".objcpm/Packages.cmake").is_file(),
-            "refusing to replace an unmanaged .objcpm directory"
-        );
-    }
     let stage = tempfile::Builder::new()
         .prefix(".objcpm-stage-")
         .tempdir_in(dir)?;
     let r = Resolver::resolve(&root, &old, offline, stage.path())?;
-    if !edit && file.exists() {
+    if !edit && !refresh {
         ensure!(r.lock == old, "unexpected lockfile change");
     }
     cmake::generate(stage.path(), &r.ordered, &r.binaries, &r.lock)?;
@@ -196,11 +197,7 @@ fn main() -> Result<()> {
     project::publish(
         stage.path(),
         edit.then_some(&root),
-        if edit || !file.exists() {
-            Some(&r.lock)
-        } else {
-            None
-        },
+        (edit || refresh).then_some(&r.lock),
     )?;
     println!("installed {} package(s)", r.lock.packages.len());
     Ok(())

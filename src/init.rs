@@ -18,14 +18,14 @@ int main(void) {
 }
 "#;
 
-pub fn init(root: &Path, name: &str, kind: Kind) -> Result<()> {
+pub fn init(root: &Path, name: &str, kind: Kind, existing: bool) -> Result<()> {
     ensure!(
         valid_name(name),
         "choose a package name starting with a letter"
     );
     let mut files = vec![];
     let mut manifest = serde_json::json!({"format":1,"name":name,"kind":kind,"dependencies":{}});
-    if kind == Kind::App {
+    if kind == Kind::App && !existing {
         files.push(("Sources/main.m".into(), MAIN.to_owned()));
         files.push((
             "CMakeLists.txt".into(),
@@ -40,7 +40,7 @@ target_link_libraries({} PRIVATE ObjCPM::Dependencies)
                 name.to_lowercase()
             ),
         ));
-    } else {
+    } else if kind == Kind::Library {
         let header = format!("include/{name}/{name}.h");
         let source = format!("Sources/{name}.m");
         manifest["headers"] = serde_json::json!([header]);
@@ -55,11 +55,25 @@ target_link_libraries({} PRIVATE ObjCPM::Dependencies)
         "objcpm.json".into(),
         serde_json::to_string_pretty(&manifest)? + "\n",
     ));
-    if !root.join(".gitignore").exists() {
-        files.push((".gitignore".into(), "/.objcpm/\n/build/\n".into()));
+    if !existing && !root.join(".gitignore").exists() {
+        files.push((
+            ".gitignore".into(),
+            "/.objcpm/\n/.objcpm-previous/\n/.objcpm-stage-*/\n/build/\n".into(),
+        ));
     }
     for (file, _) in &files {
-        ensure!(!root.join(file).exists(), "{file} already exists");
+        let path = root.join(file);
+        ensure!(
+            !path.exists() && !path.is_symlink(),
+            "{file} already exists"
+        );
+        for parent in path.ancestors().skip(1).take_while(|p| *p != root) {
+            ensure!(
+                !parent.is_symlink(),
+                "refusing to write through {}",
+                parent.display()
+            );
+        }
     }
     for (file, data) in files {
         let file = root.join(file);
@@ -72,7 +86,7 @@ target_link_libraries({} PRIVATE ObjCPM::Dependencies)
 pub fn doctor() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let root = tmp.path();
-    init(root, "Hello", Kind::App)?;
+    init(root, "Hello", Kind::App, false)?;
     fs::create_dir(root.join(".objcpm"))?;
     fs::write(
         root.join(".objcpm/Packages.cmake"),

@@ -6,13 +6,35 @@ use std::{fs, path::Path};
 const BACKUP: &str = ".objcpm-previous";
 const OUTPUTS: [&str; 3] = ["objcpm.json", "objcpm.lock", ".objcpm"];
 
+fn check_output(dir: &Path, name: &str) -> Result<()> {
+    let path = dir.join(name);
+    ensure!(
+        !path.is_symlink(),
+        "refusing a symlink at {}",
+        path.display()
+    );
+    if path.exists() {
+        let managed = if name == ".objcpm" {
+            path.is_dir() && path.join("Packages.cmake").is_file()
+        } else {
+            path.is_file()
+        };
+        ensure!(managed, "refusing to replace {}", path.display());
+    }
+    Ok(())
+}
+
 pub fn recover() -> Result<()> {
     let backup = Path::new(BACKUP);
     ensure!(
         !backup.is_symlink(),
         "refusing a symlink as a project backup"
     );
-    if !backup.join("pending").exists() {
+    for name in OUTPUTS {
+        check_output(Path::new("."), name)?;
+        check_output(backup, name)?;
+    }
+    if !backup.join("pending").is_file() {
         return Ok(());
     }
     for name in OUTPUTS {

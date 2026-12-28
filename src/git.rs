@@ -75,6 +75,10 @@ impl Repo {
         let resolved = match selection {
             Selection::Tag { .. } | Selection::Binary { .. } => head,
             Selection::Branch { branch, commit } => {
+                ensure!(
+                    repo.run(&["cat-file", "-t", commit])? == b"commit\n",
+                    "expected a commit object"
+                );
                 repo.run(&["merge-base", "--is-ancestor", commit, &head])
                     .with_context(|| format!("{commit} is not on {branch}"))?;
                 commit.clone()

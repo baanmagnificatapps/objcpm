@@ -60,6 +60,7 @@ pub fn valid_id(id: &str) -> bool {
 
 pub fn valid_name(name: &str) -> bool {
     name.starts_with(|c: char| c.is_ascii_alphabetic())
+        && name != "Dependencies"
         && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
 }
 
@@ -154,10 +155,6 @@ impl Manifest {
         ensure!(
             self.sources.len() + self.headers.len() <= 4096,
             "too many files"
-        );
-        ensure!(
-            self.name != "Dependencies",
-            "Dependencies is a reserved product name"
         );
         check_platforms(&self.platforms)?;
         for (id, selection) in &self.dependencies {
